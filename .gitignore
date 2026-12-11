@@ -1,0 +1,5 @@
+result
+result-*
+backups/
+extracted-blobs/
+*.cow
