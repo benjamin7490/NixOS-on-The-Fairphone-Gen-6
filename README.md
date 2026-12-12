@@ -1,4 +1,6 @@
-# NixOS + Plasma Mobile on The Fairphone (Gen. 6)
+# NixOS + Plasma Mobile on The Fairphone (Gen. 6) 
+
+NOT TESTED YET DO NOT USE OR USE AT RISK
 
 > **Vibecoded Project** — *This NixOS Flake, its `mobile-nixos` dual-boot Stage-1 integration (RAM/USB NBD & Slot B `super`/`system_b`), and its anti-brick deployment tooling were vibecoded with AI assistance, synthesizing upstream mainline kernel work and community ports for the Fairphone 6 (`fairphone-fp6` / Qualcomm `SM7635` `milos`). Treat with standard embedded-Linux care and always run the non-destructive RAM boot & partition backup steps first.*
 
