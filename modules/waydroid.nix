@@ -1,6 +1,9 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.fairphone-fp6;
+  # The VM shares the userspace but must not burn CPU/network downloading
+  # ~2 GiB of Android images during first boot (white screen / wizard crash).
+  isVm = config.services.qemuGuest.enable;
 in
 {
   options.fairphone-fp6.enableWaydroid = lib.mkOption {
@@ -43,7 +46,6 @@ in
       description = "Initialize the Waydroid Android container (arm64 OTA images)";
       after = [ "network-online.target" "waydroid-container.service" ];
       wants = [ "network-online.target" "waydroid-container.service" ];
-      wantedBy = [ "multi-user.target" ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
@@ -64,5 +66,10 @@ in
         '';
       };
     };
+
+    # In the QEMU VM Waydroid stays installed but is initialized on demand
+    # (`waydroid init`) instead of at boot; on the phone it is automatic.
+    systemd.services.waydroid-init.wantedBy = lib.mkIf (!isVm) [ "multi-user.target" ];
+    systemd.services.waydroid-container.wantedBy = lib.mkForce (if isVm then [ ] else [ "multi-user.target" ]);
   };
 }

@@ -56,18 +56,15 @@
     # 3D acceleration via virtio-gpu-gl-pci (Mesa VirGL under KWin Wayland, with software fallback)
     hardware.graphics.enable = true;
 
-    # Guest-side rendering is pure software (softpipe, no JIT -> no SIGILL on
-    # emulated CPUs). The host-side VirGL device stays enabled for display/present.
+    # Mesa VirGL acceleration is unchanged from before Waydroid: no
+    # LIBGL_ALWAYS_SOFTWARE and no GALLIUM_DRIVER override, so KWin and all
+    # apps render through virtio-gpu-gl-pci on the host GPU.
     environment.variables = {
       KWIN_FORCE_SW_CURSOR = "1";
       WLR_NO_HARDWARE_CURSORS = "1";
-      LIBGL_ALWAYS_SOFTWARE = "1";
-      GALLIUM_DRIVER = "softpipe";
     };
     environment.sessionVariables = {
       KWIN_FORCE_SW_CURSOR = "1";
-      LIBGL_ALWAYS_SOFTWARE = "1";
-      GALLIUM_DRIVER = "softpipe";
     };
 
     # Automatically apply 200% smartphone HiDPI scaling when running at Full HD+ portrait (e.g. 1080x2400)
@@ -121,6 +118,10 @@
     services.geoclue2.enable = true;
     networking.modemmanager.enable = true;
     services.qemuGuest.enable = true;
+
+    # Do not kill the initial-start wizard after 12s in the VM: pre-seeded
+    # kdedefaults config normally avoids it, and killing it produced crash reports.
+    systemd.services.fp6-dismiss-initial-wizard.wantedBy = lib.mkForce [ ];
 
     # Keep the QEMU test VM awake at all times
     systemd.targets.sleep.enable = false;

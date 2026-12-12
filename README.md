@@ -88,7 +88,7 @@ Designed for **safe A/B Dual-Boot** alongside stock Android:
 
 Before flashing or connecting a physical Fairphone 6, you can boot the **exact same NixOS + KDE Plasma Mobile userspace** (`modules/plasma-mobile.nix`, user `nixos` / PIN `123456`, mobile apps, PipeWire/WirePlumber, NetworkManager, OpenSSH) on an `x86_64-linux` or `aarch64-linux` PC via `nixosConfigurations.fp6-qemu`:
 
-- **3D Wayland Acceleration:** `virtio-gpu-gl-pci` (Mesa VirGL) over GTK (`gl=on,zoom-to-fit=on`) or SDL, defaulting to a `1080×2400` smartphone portrait display with automatic 200% HiDPI scaling. Inside the guest, OpenGL is forced to **softpipe** (`LIBGL_ALWAYS_SOFTWARE=1`, `GALLIUM_DRIVER=softpipe`); VirGL remains active on the host side for display/present. `--no-gl` disables host GL entirely.
+- **3D Wayland Acceleration:** `virtio-gpu-gl-pci` (Mesa VirGL) over GTK (`gl=on,zoom-to-fit=on`) or SDL, defaulting to a `1080×2400` smartphone portrait display with automatic 200% HiDPI scaling. Mesa VirGL is used unchanged inside the guest (no `LIBGL_ALWAYS_SOFTWARE` / `GALLIUM_DRIVER` override), so the UI stays fluid. `--no-gl` disables host GL entirely.
 - **Zero `binfmt_misc` Required on `x86_64-linux`:** Pre-built `aarch64-linux` binaries are fetched directly from `cache.nixos.org` while all NixOS system & `ext4` image assembly derivations execute natively on `x86_64-linux`. *(Optional: if you later want to compile custom `aarch64-linux` derivations via `qemu-user`, add `boot.binfmt.emulatedSystems = [ "aarch64-linux" ];` to your host NixOS config.)*
 - **Clean Git Working Tree:** Creates a persistent Copy-on-Write virtual disk in `/tmp/fp6-nixos-qemu/rootfs.qcow2` (auto-resized online to 24 GiB on first boot).
 
@@ -114,9 +114,10 @@ ssh -p 2222 nixos@127.0.0.1
 
 Waydroid is **enabled by default** on the Fairphone 6 and in the QEMU VM via `modules/waydroid.nix` (`fairphone-fp6.enableWaydroid = true`). It needs no manual `waydroid init`:
 
-- The `waydroid-init` oneshot service waits for the network, then runs `waydroid init -f -s VANILLA` once (`/var/lib/waydroid/waydroid.cfg` is the guard).
+- On the phone, the `waydroid-init` oneshot service waits for the network, then runs `waydroid init -f -s VANILLA` once (`/var/lib/waydroid/waydroid.cfg` is the guard). In the QEMU VM both init and container are **lazy** (installed but not started at boot) so first boot stays fast; run `waydroid init` manually there.
 - Images come from the official `waydroid_arm64` OTA channel (LineageOS 20 system + `MAINLINE` vendor).
-- The `waydroid-container` D-Bus service starts at boot; `waydroid0` is excluded from NetworkManager so the Android bridge is left alone.
+- `waydroid0` is excluded from NetworkManager so the Android bridge is left alone.
+- Plasma's `~/.config/kdedefaults/package` is pre-seeded at boot (`org.kde.breeze.mobile`) to avoid first-boot theme regeneration (white screen). `~/.config/plasmamobilerc` is also seeded with `[InitialStart] wizardRun=true` so the first-start wizard exits immediately instead of restarting the session (apps closing then reopening).
 
 ```bash
 # In Plasma Mobile (or over SSH with XDG_RUNTIME_DIR/WAYLAND_DISPLAY set)

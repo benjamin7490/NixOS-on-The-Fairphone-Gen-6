@@ -138,6 +138,35 @@ in
   users.users.root.initialPassword = "123456";
   security.sudo.wheelNeedsPassword = false;
 
+  # Pre-seed Plasma's look-and-feel marker. Without it startplasma-wayland
+  # calls KLookAndFeelManager::save() on first boot (expensive config rewrite
+  # + KWin reload) and emits a Qt "device not open" warning, which shows up as
+  # a white screen and can crash the first-start wizard.
+  systemd.tmpfiles.rules = [
+    "d /home/${user}/.config 0755 ${user} users -"
+    "d /home/${user}/.config/kdedefaults 0755 ${user} users -"
+    "f /home/${user}/.config/kdedefaults/package 0644 ${user} users - org.kde.breeze.mobile"
+  ];
+
+  # Mark the Plasma Mobile first-start wizard as already completed. Otherwise
+  # it autostarts on every fresh user, hits QML errors and its "finished" step
+  # restarts the session (apps close then reopen just after boot).
+  systemd.services.fp6-seed-plasma-mobile = {
+    description = "Mark the Plasma Mobile initial-start wizard as completed";
+    wantedBy = [ "multi-user.target" ];
+    before = [ "greetd.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = pkgs.writeShellScript "fp6-seed-plasma-mobile" ''
+        set -eu
+        mkdir -p /home/${user}/.config
+        printf '[InitialStart]\nwizardRun=true\n' > /home/${user}/.config/plasmamobilerc
+        chown ${user}:users /home/${user}/.config/plasmamobilerc
+      '';
+    };
+  };
+
   # Smartphone-style polkit policy: the local, active session user (wheel) can change time zone,
   # locale, hostname, Wi-Fi/mobile data, power and session settings from Plasma Mobile
   # (incl. the first-boot wizard) without an admin password prompt.
