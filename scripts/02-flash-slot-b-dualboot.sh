@@ -49,8 +49,10 @@ echo "[+] Vérification d'intégrité SHA-256 des images compilées..."
 (cd "$ARTIFACTS_DIR" && sha256sum -c SHA256SUMS)
 
 RAW_SIZE_BYTES="$(stat -Lc '%s' "${ARTIFACTS_DIR}/system_b.raw.img")"
-# Ajoute 512 Mio d'espace libre initial dans system_b (ext4 s'étendra automatiquement au 1er boot)
-TARGET_PART_BYTES=$(( RAW_SIZE_BYTES + 536870912 ))
+# 512 Mio de marge + ~4 Gio pour les images Android de Waydroid et ses données
+# (l'image ext4 fournie est déjà agrandie de 4 Gio à la compilation).
+WAYDROID_EXTRA_MIB="${FP6_WAYDROID_EXTRA_MIB:-4096}"
+TARGET_PART_BYTES=$(( RAW_SIZE_BYTES + 536870912 + WAYDROID_EXTRA_MIB * 1024 * 1024 ))
 
 cat <<EOF
 ================================================================================

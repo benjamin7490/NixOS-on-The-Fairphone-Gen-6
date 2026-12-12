@@ -85,7 +85,7 @@ PY
   '';
 
   # Ext4 root filesystem image built natively on x86_64 host via make-ext4-fs.nix (no root/QEMU required)
-  ext4RootfsImg = pkgs.callPackage "${pkgs.path}/nixos/lib/make-ext4-fs.nix" {
+  baseExt4RootfsImg = pkgs.callPackage "${pkgs.path}/nixos/lib/make-ext4-fs.nix" {
     storePaths = [ config.system.build.toplevel ];
     compressImage = false;
     volumeLabel = "NIXOS_ROOT";
@@ -96,6 +96,22 @@ PY
       ln -s /nix/var/nix/profiles/system/init ./files/init
     '';
   };
+
+  # Waydroid needs room for the arm64 system/vendor images and Android userdata.
+  # Grow the ext4 image by 4 GiB when Waydroid is enabled (host-side resize,
+  # no root or QEMU required). The label NIXOS_ROOT is preserved.
+  waydroidExtraBytes = 4 * 1024 * 1024 * 1024;
+  waydroidRootfsImg = pkgs.buildPackages.runCommand "fp6-rootfs-waydroid.img" {
+    nativeBuildInputs = [ pkgs.buildPackages.e2fsprogs ];
+  } ''
+    cp ${baseExt4RootfsImg} "$out"
+    chmod u+w "$out"
+    truncate -s +${toString waydroidExtraBytes} "$out"
+    e2fsck -f -y "$out" > /dev/null
+    resize2fs "$out" > /dev/null
+  '';
+
+  ext4RootfsImg = if cfg.enableWaydroid or false then waydroidRootfsImg else baseExt4RootfsImg;
 
   # Bundle build artifacts per boot mode (NO auto-flashing or --slot=all scripts!)
   fp6Bundle = pkgs.buildPackages.runCommand "nixos-fairphone-fp6-${cfg.bootMode}-artifacts" {
@@ -306,12 +322,12 @@ in
       };
 
     # Adreno 810 (gen80300) Freedreno + Turnip Vulkan via Mesa 26.2+
+    # No GALLIUM_DRIVER override here: the device uses the GPU drivers directly.
+    # (GALLIUM_DRIVER would only select a software renderer anyway.)
     hardware.graphics.enable = true;
     environment.variables = {
       # Disable UBWC on Adreno 810 under Mesa 26.2 to prevent text compression artifacts
       FD_MESA_DEBUG = "noubwc";
-      # Safe software fallback (llvmpipe JIT triggers SIGILL on Kryo cores, Mesa #13314)
-      GALLIUM_DRIVER = "softpipe";
       WLR_NO_HARDWARE_CURSORS = "1";
     };
 

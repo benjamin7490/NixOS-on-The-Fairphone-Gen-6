@@ -94,6 +94,26 @@ in
     };
   };
 
+  # Flatpak + Flathub (installable from Plasma Discover or `flatpak install flathub <app>`)
+  services.flatpak.enable = true;
+  systemd.services.flatpak-add-flathub = {
+    description = "Add the Flathub Flatpak remote (system-wide)";
+    wantedBy = [ "multi-user.target" ];
+    wants = [ "network-online.target" ];
+    after = [ "network-online.target" ];
+    path = [ pkgs.flatpak ];
+    startLimitIntervalSec = 0;
+    script = ''
+      flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    '';
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      Restart = "on-failure";
+      RestartSec = 30;
+    };
+  };
+
   services.journald.extraConfig = ''
     SystemMaxUse=250M
   '';
@@ -118,6 +138,34 @@ in
   users.users.root.initialPassword = "123456";
   security.sudo.wheelNeedsPassword = false;
 
+  # Smartphone-style polkit policy: the local, active session user (wheel) can change time zone,
+  # locale, hostname, Wi-Fi/mobile data, power and session settings from Plasma Mobile
+  # (incl. the first-boot wizard) without an admin password prompt.
+  security.polkit.extraConfig = ''
+    polkit.addRule(function(action, subject) {
+      if (!subject.local || !subject.active || !subject.isInGroup("wheel")) {
+        return polkit.Result.NOT_HANDLED;
+      }
+      var prefixes = [
+        "org.freedesktop.timedate1.",
+        "org.freedesktop.locale1.",
+        "org.freedesktop.hostname1.",
+        "org.freedesktop.NetworkManager.",
+        "org.freedesktop.ModemManager1.",
+        "org.freedesktop.login1.",
+        "org.freedesktop.UPower.",
+        "org.kde.powerdevil.",
+        "org.kde.kcontrol.kcmclock."
+      ];
+      for (var i = 0; i < prefixes.length; i++) {
+        if (action.id.indexOf(prefixes[i]) == 0) {
+          return polkit.Result.YES;
+        }
+      }
+      return polkit.Result.NOT_HANDLED;
+    });
+  '';
+
   # Plasma Mobile application suite & hardware verification utilities
   environment.systemPackages = with pkgs; [
     kdePackages.plasma-mobile
@@ -133,6 +181,8 @@ in
     kdePackages.krecorder
     kdePackages.qmlkonsole
     kdePackages.dolphin
+    kdePackages.discover
+    flatpak
     kdePackages.plasma-keyboard
     hunspell
     hunspellDicts.fr-any

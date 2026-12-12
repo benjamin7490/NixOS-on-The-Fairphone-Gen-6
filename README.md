@@ -28,7 +28,8 @@ Designed for **safe A/B Dual-Boot** alongside stock Android:
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **Display & Backlight** | 6.31" LTPO AMOLED BOE `BJ631JHM-T71-D900` (1116×2484, 10–120 Hz) | `panel-novatek-nt37705`, `drm/msm` DPU1 / DSI0 | KWin Wayland (`plasma-mobile`), PowerDevil brightness & DPMS | **Working (120 Hz)** | PowerDevil turns the panel off prior to `s2idle` suspend so the Adreno GMU does not hang. |
 | **Touchscreen** | ESWIN `EPH8621` (`spi0`, 2 MHz) | `eswin_eph8621` + `spi-geni-qcom` (in Stage-1 initrd) | `libinput` → KWin Wayland + `plasma-keyboard` (Qt6 virtual keyboard) | **Working** | Runs factory-flashed controller firmware directly. |
-| **3D GPU Acceleration** | Qualcomm **Adreno 810** (`gen80300` / Gen 8 `a8xx`) | `drm/msm` (`&gpu`, `&gpu_zap_shader`) | **Mesa 26.2.0** (`freedreno` OpenGL ES + `turnip` Vulkan), `gen80300_{sqe.fw,gmu.bin,zap.mbn}` | **Working** | Requires Mesa ≥ 26.2. Sets `FD_MESA_DEBUG=noubwc` to avoid UBWC text artifacts on `a810`, and `GALLIUM_DRIVER=softpipe` as safe software fallback. |
+| **3D GPU Acceleration** | Qualcomm **Adreno 810** (`gen80300` / Gen 8 `a8xx`) | `drm/msm` (`&gpu`, `&gpu_zap_shader`) | **Mesa 26.2.0** (`freedreno` OpenGL ES + `turnip` Vulkan), `gen80300_{sqe.fw,gmu.bin,zap.mbn}` | **Working** | Requires Mesa ≥ 26.2. Sets `FD_MESA_DEBUG=noubwc` to avoid UBWC text artifacts on `a810`. The GPU drivers are used directly (no software-renderer override). |
+| **Waydroid (Android container)** | Kernel binderfs (`ANDROID_BINDER_IPC`, `ANDROID_BINDERFS`, `MEMFD_CREATE`, `USER_NS`) | `binder`, `hwbinder`, `vndbinder` device nodes | `waydroid` 1.6.3 + official `waydroid_arm64` LineageOS 20 system/vendor images, LXC, gbinder, unmanaged `waydroid0` | **Working (enabled by default)** | Root-owned `waydroid-init` service downloads arm64 images once at first boot. `system_b` / RAM-NBD rootfs are grown by 4 GiB. Device: freedreno/turnip; QEMU guest: softpipe (host VirGL still handles display). |
 | **Hardware Video (VPU)** | Qualcomm VPU 2.0 (2 pipes) | `qcom-iris` (`CONFIG_VIDEO_QCOM_IRIS=m`, `&iris`) | V4L2 Stateful M2M, GStreamer V4L2 codecs, `vpu20_2v.mbn` | **Decode: Working**<br>**Encode: Partial** | Hardware H.264 / HEVC / VP9 decoding works; hardware H.264 encoder currently tags SPS level 1.0. |
 | **Main Rear Camera (50 MP)** | Sony LYTIA **LYT-700C / IMX896** (`cci0_i2c0 @ 0x1a`, C-PHY) + Dongwoon `DW9784` AF/OIS | `imx896` + `dw9784` + `qcom-camss` (C-PHY + `TFE665` + `CSID665` + `CSIPHY v2.2.1`) | `libcamera 0.8.0-fp6` (SoftISP Quad-Bayer + contrast AF + `imx896.yaml` CCM/AWB tuning) + PipeWire SPA | **Working (12.5 MP binned)** | Auto-exposure, AWB, and contrast autofocus up to `4088×3072`. Shares CSID with ultra-wide (one active stream at a time). |
 | **Ultra-Wide Camera (13 MP)** | OmniVision **OV13B10** (`cci0_i2c1 @ 0x36`, D-PHY) + `DW9714` VCM | `ov13b10` + `dw9714` + `qcom-camss` | `libcamera 0.8.0-fp6` (`ov13b10.yaml` + udev default VCM focus `300`) + PipeWire SPA | **Working** | Full capture pipeline in `Snapshot` / `Plasma Camera` / PipeWire apps. |
@@ -51,19 +52,23 @@ Designed for **safe A/B Dual-Boot** alongside stock Android:
 .
 ├── flake.nix                         # Locked inputs (nixpkgs Mesa 26.2 + mobile-nixos) & cross-compiled outputs
 ├── flake.lock                        # Reproducible input lockfile
-├── devices/fairphone-fp6/
-│   ├── default.nix                   # Core mobile-nixos device config, Boot v2 mkbootimg, AVB vbmeta_b, ext4/sparse images
-│   ├── stage1-nbd-task.rb            # Stage-1 Ruby task: lock all UFS disks RO + attach USB NBD rootfs
-│   ├── stage1-dynpart-task.rb        # Stage-1 Ruby task: map super -> system_b + lock *_a/userdata/bootloaders RO
-│   ├── block-guard.nix               # Stage-2 kernel-level UFS read-only protection service
-│   ├── audio.nix                     # AudioReach topology, AW88261, WCD9378, ALSA UCM2 & WirePlumber config
-│   ├── camera.nix                    # libcamera 0.8.0-fp6 SoftISP + PipeWire SPA + DW9714 VCM udev focus rule
-│   ├── modem-gnss-volte.nix          # QRTR, rmtfs, pd-mapper, tqftpserv, ModemManager gnss8, GeoClue2, imsd VoLTE
-│   ├── sensors-nfc.nix               # ADSP FastRPC hexagonrpcd, HexagonFS, libssc 0.4.4, iio-sensor-proxy 3.9, neard
-│   ├── wifi-bt.nix                   # ath11k Fairphone_Gen_6 board-2.bin, Bluetooth WCN6755, bootmac, wifi-selfheal
-│   └── fingerprint.nix               # QCOMTEE /dev/tee0 + read-only focal64.mbn assembly + fingerprintd + KDE PAM
+├── devices/
+│   ├── fairphone-fp6/
+│   │   ├── default.nix               # Core mobile-nixos device config, Boot v2 mkbootimg, AVB vbmeta_b, ext4/sparse images
+│   │   ├── stage1-nbd-task.rb        # Stage-1 Ruby task: lock all UFS disks RO + attach USB NBD rootfs
+│   │   ├── stage1-dynpart-task.rb    # Stage-1 Ruby task: map super -> system_b + lock *_a/userdata/bootloaders RO
+│   │   ├── block-guard.nix           # Stage-2 kernel-level UFS read-only protection service
+│   │   ├── audio.nix                 # AudioReach topology, AW88261, WCD9378, ALSA UCM2 & WirePlumber config
+│   │   ├── camera.nix                # libcamera 0.8.0-fp6 SoftISP + PipeWire SPA + DW9714 VCM udev focus rule
+│   │   ├── modem-gnss-volte.nix      # QRTR, rmtfs, pd-mapper, tqftpserv, ModemManager gnss8, GeoClue2, imsd VoLTE
+│   │   ├── sensors-nfc.nix           # ADSP FastRPC hexagonrpcd, HexagonFS, libssc 0.4.4, iio-sensor-proxy 3.9, neard
+│   │   ├── wifi-bt.nix               # ath11k Fairphone_Gen_6 board-2.bin, Bluetooth WCN6755, bootmac, wifi-selfheal
+│   │   └── fingerprint.nix           # QCOMTEE /dev/tee0 + read-only focal64.mbn assembly + fingerprintd + KDE PAM
+│   └── qemu-aarch64/
+│       └── default.nix               # QEMU ARM64 (-M virt) hardware layer (VirGL 3D, virtio-input, PipeWire, HiDPI)
 ├── modules/
-│   └── plasma-mobile.nix             # KDE Plasma Mobile 6 Wayland session, plasma-keyboard, PowerDevil, mobile apps
+│   ├── plasma-mobile.nix             # KDE Plasma Mobile 6 Wayland session, plasma-keyboard, PowerDevil, mobile apps
+│   └── waydroid.nix                  # Waydroid on by default: arm64 OTA first-boot init, polkit & NM integration
 ├── overlays/
 │   └── fairphone-fp6.nix             # Cross-compilation-clean package overlay (x86_64-linux -> aarch64-linux)
 ├── packages/                         # Kernel (7.1.2-milos + 67 patches), firmware, AudioReach/UCM2, libcamera, QTEE, etc.
@@ -71,8 +76,55 @@ Designed for **safe A/B Dual-Boot** alongside stock Android:
     ├── 00-backup-critical-partitions.sh  # Read-only backup of persist, modemst1/2, fsg, fsc & Slot A boot partitions
     ├── 01-serve-ram-nbd.sh               # Host PC USB NBD server (reflink copy) for zero-flash RAM live boot
     ├── 02-flash-slot-b-dualboot.sh       # Whitelist-guarded Slot B installer (boot_b + vbmeta_b + fastbootd system_b)
-    └── 03-extract-proprietary-blobs.sh   # Offline vendor blob extractor from stock Fairphone OS archives
+    ├── 03-extract-proprietary-blobs.sh   # Offline vendor blob extractor from stock Fairphone OS archives
+    └── run-qemu.sh                       # Build & launch the ARM64 Plasma Mobile VM in QEMU (CoW disk in /tmp)
 ```
+
+---
+
+## Testing Plasma Mobile Locally in QEMU (`aarch64-linux` VM)
+
+Before flashing or connecting a physical Fairphone 6, you can boot the **exact same NixOS + KDE Plasma Mobile userspace** (`modules/plasma-mobile.nix`, user `nixos` / PIN `123456`, mobile apps, PipeWire/WirePlumber, NetworkManager, OpenSSH) on an `x86_64-linux` or `aarch64-linux` PC via `nixosConfigurations.fp6-qemu`:
+
+- **3D Wayland Acceleration:** `virtio-gpu-gl-pci` (Mesa VirGL) over GTK (`gl=on,zoom-to-fit=on`) or SDL, defaulting to a `1080×2400` smartphone portrait display with automatic 200% HiDPI scaling. Inside the guest, OpenGL is forced to **softpipe** (`LIBGL_ALWAYS_SOFTWARE=1`, `GALLIUM_DRIVER=softpipe`); VirGL remains active on the host side for display/present. `--no-gl` disables host GL entirely.
+- **Zero `binfmt_misc` Required on `x86_64-linux`:** Pre-built `aarch64-linux` binaries are fetched directly from `cache.nixos.org` while all NixOS system & `ext4` image assembly derivations execute natively on `x86_64-linux`. *(Optional: if you later want to compile custom `aarch64-linux` derivations via `qemu-user`, add `boot.binfmt.emulatedSystems = [ "aarch64-linux" ];` to your host NixOS config.)*
+- **Clean Git Working Tree:** Creates a persistent Copy-on-Write virtual disk in `/tmp/fp6-nixos-qemu/rootfs.qcow2` (auto-resized online to 24 GiB on first boot).
+
+```bash
+# Build & open the QEMU ARM64 Plasma Mobile window (1080x2400 @ 200% HiDPI)
+./scripts/run-qemu.sh
+# Equivalent Flake app command:
+nix run .#vm
+
+# Optional flags:
+./scripts/run-qemu.sh --resolution 540x1200   # Lighter 1x resolution for faster software TCG emulation
+./scripts/run-qemu.sh --sdl                   # Use SDL GL window instead of GTK
+./scripts/run-qemu.sh --no-gl                 # Software rendering fallback if host OpenGL/EGL is unavailable
+./scripts/run-qemu.sh --reset                 # Wipe /tmp/fp6-nixos-qemu/rootfs.qcow2 and start fresh
+
+# SSH into the running VM from the host PC (password: 123456)
+ssh -p 2222 nixos@127.0.0.1
+```
+
+---
+
+## Waydroid (Android Apps)
+
+Waydroid is **enabled by default** on the Fairphone 6 and in the QEMU VM via `modules/waydroid.nix` (`fairphone-fp6.enableWaydroid = true`). It needs no manual `waydroid init`:
+
+- The `waydroid-init` oneshot service waits for the network, then runs `waydroid init -f -s VANILLA` once (`/var/lib/waydroid/waydroid.cfg` is the guard).
+- Images come from the official `waydroid_arm64` OTA channel (LineageOS 20 system + `MAINLINE` vendor).
+- The `waydroid-container` D-Bus service starts at boot; `waydroid0` is excluded from NetworkManager so the Android bridge is left alone.
+
+```bash
+# In Plasma Mobile (or over SSH with XDG_RUNTIME_DIR/WAYLAND_DISPLAY set)
+waydroid status
+waydroid show-full-ui          # launch the Android UI
+waydroid logcat                # Android logs
+systemctl status waydroid-init waydroid-container
+```
+
+Rendering: on the device Mesa uses **freedreno / turnip** on the Adreno 810; inside the QEMU guest it uses **softpipe** while the host keeps VirGL for presentation. To free ~4 GiB, set `FP6_WAYDROID_EXTRA_MIB=0` when running the Slot B flash script (the ext4 image itself is still grown at build time). To disable Waydroid entirely, set `fairphone-fp6.enableWaydroid = false` in your own module.
 
 ---
 
