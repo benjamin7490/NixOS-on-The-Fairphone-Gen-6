@@ -61,10 +61,13 @@
     # apps render through virtio-gpu-gl-pci on the host GPU.
     environment.variables = {
       KWIN_FORCE_SW_CURSOR = "1";
+      # Avoid `atomic commit failed: Device or resource busy` stalls on QEMU virtio-gpu-gl-pci
+      KWIN_DRM_NO_AMS = "1";
       WLR_NO_HARDWARE_CURSORS = "1";
     };
     environment.sessionVariables = {
       KWIN_FORCE_SW_CURSOR = "1";
+      KWIN_DRM_NO_AMS = "1";
     };
 
     # Automatically apply 200% smartphone HiDPI scaling when running at Full HD+ portrait (e.g. 1080x2400)
@@ -119,9 +122,8 @@
     networking.modemmanager.enable = true;
     services.qemuGuest.enable = true;
 
-    # Do not kill the initial-start wizard after 12s in the VM: pre-seeded
-    # kdedefaults config normally avoids it, and killing it produced crash reports.
-    systemd.services.fp6-dismiss-initial-wizard.wantedBy = lib.mkForce [ ];
+    # Match fairphone-fp6 (block-guard.nix): disable fwupd so Discover does not stall ~14s starting fwupd
+    services.fwupd.enable = lib.mkForce false;
 
     # Keep the QEMU test VM awake at all times
     systemd.targets.sleep.enable = false;

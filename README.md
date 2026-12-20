@@ -114,7 +114,7 @@ ssh -p 2222 nixos@127.0.0.1
 
 Waydroid is **enabled by default** on the Fairphone 6 and in the QEMU VM via `modules/waydroid.nix` (`fairphone-fp6.enableWaydroid = true`). It needs no manual `waydroid init`:
 
-- On the phone, the `waydroid-init` oneshot service waits for the network, then runs `waydroid init -f -s VANILLA` once (`/var/lib/waydroid/waydroid.cfg` is the guard). In the QEMU VM both init and container are **lazy** (installed but not started at boot) so first boot stays fast; run `waydroid init` manually there.
+- On the phone, the `waydroid-init` oneshot service waits for the network, then runs `waydroid init -f -s VANILLA` once (`/var/lib/waydroid/waydroid.cfg` is the guard). In the QEMU VM only `waydroid-init` is lazy: use the Plasma Mobile launcher action **Initialize Waydroid** (the `waydroid-container` D-Bus service is active at boot for this). From a terminal, init needs root: `sudo waydroid init -f -s VANILLA`.
 - Images come from the official `waydroid_arm64` OTA channel (LineageOS 20 system + `MAINLINE` vendor).
 - `waydroid0` is excluded from NetworkManager so the Android bridge is left alone.
 - Plasma's `~/.config/kdedefaults/package` is pre-seeded at boot (`org.kde.breeze.mobile`) to avoid first-boot theme regeneration (white screen). `~/.config/plasmamobilerc` is also seeded with `[InitialStart] wizardRun=true` so the first-start wizard exits immediately instead of restarting the session (apps closing then reopening).

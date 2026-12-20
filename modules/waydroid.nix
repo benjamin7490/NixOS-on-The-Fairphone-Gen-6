@@ -25,13 +25,26 @@ in
 
     environment.systemPackages = with pkgs; [ waydroid waydroid-helper ];
 
+    # The Plasma Settings "Initialize Waydroid" action goes through a KAuth
+    # helper spawned by dbus-broker as a transient systemd unit
+    # (`dbus-:1.3-org.kde.plasma.mobileshell.waydroidhelper@*.service`).
+    # Transient units inherit systemd's DefaultEnvironment (`systemd.globalEnvironment`),
+    # NOT `systemd.managerEnvironment` or `dbus-broker.service`'s Environment=, so
+    # without globalEnvironment.PATH and /usr/bin/waydroid, QProcess::start("waydroid")
+    # fails immediately with `Failed to initialize Waydroid: ""`.
+    systemd.globalEnvironment.PATH = "/run/current-system/sw/bin:/run/current-system/sw/sbin:/usr/bin:/bin";
+    systemd.tmpfiles.rules = [
+      "L+ /usr/bin/waydroid - - - - ${pkgs.waydroid}/bin/waydroid"
+    ];
+
     # Let Waydroid manage its own bridge instead of NetworkManager.
     networking.networkmanager.unmanaged = [ "waydroid0" ];
 
-    # waydroid-helper / GUI initialization is allowed for the active session user.
+    # waydroid-helper / Plasma Mobile KAuth GUI initialization is allowed for the active session user.
     security.polkit.extraConfig = ''
       polkit.addRule(function(action, subject) {
-        if (action.id == "id.waydro.Initializer.Init" &&
+        if ((action.id == "id.waydro.Initializer.Init" ||
+             action.id.indexOf("org.kde.plasma.mobileshell.waydroidhelper.") == 0) &&
             subject.active && subject.local &&
             subject.isInGroup("wheel")) {
           return polkit.Result.YES;
@@ -67,9 +80,10 @@ in
       };
     };
 
-    # In the QEMU VM Waydroid stays installed but is initialized on demand
-    # (`waydroid init`) instead of at boot; on the phone it is automatic.
+    # In the QEMU VM Waydroid is initialized on demand from Plasma Mobile, but
+    # the container D-Bus service must be up so the GUI's "Initialize Waydroid"
+    # action can reach id.waydro.Container /Initializer. It does not start
+    # Android or download anything by itself.
     systemd.services.waydroid-init.wantedBy = lib.mkIf (!isVm) [ "multi-user.target" ];
-    systemd.services.waydroid-container.wantedBy = lib.mkForce (if isVm then [ ] else [ "multi-user.target" ]);
   };
 }
